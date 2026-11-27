@@ -1,4 +1,8 @@
+using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Xml.XPath;
+using Godot;
 using Microsoft.Data.Sqlite;
 using PC.Models;
 using PC.Models.Interfaces;
@@ -158,6 +162,39 @@ namespace PC.Utils
             }
         }
 
+        public Dictionary<int, string> GetRootFoldersIdName()
+        {
+
+            Dictionary<int, string> result = [];
+
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+
+            using var command = connection.CreateCommand();
+
+            command.CommandText = """
+                SELECT
+                    id,
+                    name
+                FROM 
+                    fs_folders
+                WHERE
+                    parent_folder_id is NULL
+            """;
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                result[reader.GetInt16(0)] = reader.GetString(1);
+            }
+
+            reader.Close();
+            connection.Close();
+
+            return result;
+        }
+
 
         private static ISecurityInfo GetFolderSecurityInfo(int id, SqliteConnection connection)
         {
@@ -188,6 +225,8 @@ namespace PC.Utils
             {
                 securityInfo.HasSecurity = false;
             }
+
+            reader.Close();
 
             return securityInfo;
         }
@@ -226,6 +265,8 @@ namespace PC.Utils
 
                 outputList.Add(metaData);
             }
+            
+            reader.Close();
 
             return outputList;
 
@@ -264,6 +305,8 @@ namespace PC.Utils
                 outputList.Add(folder);
             }
 
+            reader.Close();
+
             return outputList;
         }
 
@@ -291,6 +334,8 @@ namespace PC.Utils
             {
                 fileIds.Add(reader.GetInt32(0));
             }
+
+            reader.Close();
 
             // get each file from those ids
 
@@ -330,7 +375,7 @@ namespace PC.Utils
                 if (reader.Read())
                 {
                     string content = reader.GetString(0);
-
+            
                     return new Content<string>(0, content) as Content<T>;         
                 }
                 else
