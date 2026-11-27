@@ -11,12 +11,12 @@ namespace PC.Models.Interfaces
         public int TypeId { get; set; }
         public string TypeName { get; set; }
         public bool IsHidden { get; set; }
+        public ISecurityInfo SecurityInfo { get; set; }
+        public List<IMetaData> MetaData { get; set; }
     }
 
     public interface IFile<T> : IFileTemplate
     {
         public IContent<T> Content { get; set; }
-        public ISecurityInfo SecurityInfo { get; set; }
-        public List<IMetaData> MetaData { get; set; }
     }
 }
