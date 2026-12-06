@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Data;
+using System.Dynamic;
 using System.Globalization;
 using System.Xml.XPath;
 using Godot;
@@ -18,85 +20,93 @@ namespace PC.Utils
             _connectionString = connectionString;
         }
         
+        /// <summary>
+        /// Get a file by its id.
+        /// </summary>
+        /// <param name="id">The id of the folder to return.</param>
+        /// <returns>An object of the folder with the given id./returns>
         public object GetFileById(int id)
         {
             // open a connection to the SQLite database
-            using (var connection = new SqliteConnection(_connectionString))
+            using var connection = new SqliteConnection(_connectionString);
+    
+            connection.Open();
+
+            // create a command to get the fs_file data and it's enough content info
+            // to make a File<T> object
+            using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT 
+                    f.id, 
+                    f.name, 
+                    c.id AS content_id, 
+                    t.name AS file_type_name,
+                    t.extension AS file_type_extension,
+                    t.id AS file_type_id,
+                    t.is_text AS file_type_is_text
+                FROM fs_files f 
+                JOIN fs_content c ON f.fs_content_id = c.id
+                JOIN fs_file_types t ON c.fs_file_types_id=t.id
+                WHERE f.id = @id
+            """;
+            
+            command.Parameters.AddWithValue("@id", id);
+
+            using var reader = command.ExecuteReader();
+
+            if (reader.Read())
             {
 
-                connection.Open();
+                int fileId ;
+                string fileName;
+                int contentId;
+                string fileTypeName;
+                string fileTypeExt;
+                int fileTypeId;
+                bool fileTypeIsText;
 
-                // create a command to get the fs_file data and it's enough content info
-                // to make a File<T> object
-                using var command = connection.CreateCommand();
-                command.CommandText = """
-                    SELECT 
-                        f.id, 
-                        f.name, 
-                        c.id AS content_id, 
-                        t.name AS file_type_name,
-                        t.extension AS file_type_extension,
-                        t.id AS file_type_id,
-                        t.is_text AS file_type_is_text
-                    FROM fs_files f 
-                    JOIN fs_content c ON f.fs_content_id = c.id
-                    JOIN fs_file_types t ON c.fs_file_types_id=t.id
-                    WHERE f.id = @id
-                """;
+                fileId = reader.GetInt32(0);
+                fileName = reader.GetString(1);
+                contentId = reader.GetInt32(2);
+                fileTypeName = reader.GetString(3);
+                fileTypeExt = reader.GetString(4);
+                fileTypeId = reader.GetInt32(5);
+                fileTypeIsText = reader.GetBoolean(6);
                 
-                command.Parameters.AddWithValue("@id", id);
 
-                using var reader = command.ExecuteReader();
-
-                if (reader.Read())
+                if (fileTypeIsText)
                 {
+                    File<string> file = new File<string>(fileId, fileName, fileTypeExt, fileTypeId, fileTypeName);
+                    // get content
+                    file.Content = GetFileContentById<string>(contentId, connection);
+                    // get security
+                    file.SecurityInfo = GetFileSecurityInfo(id, connection);
+                    // get metadata
+                    file.MetaData = GetMetaDataForFileId(id, connection);
 
-                    int fileId ;
-                    string fileName;
-                    int contentId;
-                    string fileTypeName;
-                    string fileTypeExt;
-                    int fileTypeId;
-                    bool fileTypeIsText;
-
-                    fileId = reader.GetInt32(0);
-                    fileName = reader.GetString(1);
-                    contentId = reader.GetInt32(2);
-                    fileTypeName = reader.GetString(3);
-                    fileTypeExt = reader.GetString(4);
-                    fileTypeId = reader.GetInt32(5);
-                    fileTypeIsText = reader.GetBoolean(6);
-                    
-
-                    if (fileTypeIsText)
-                    {
-                        File<string> file = new File<string>(fileId, fileName, fileTypeExt, fileTypeId, fileTypeName);
-                        // get content
-                        file.Content = GetFileContentById<string>(contentId, connection);
-                        // get security
-                        file.SecurityInfo = GetFileSecurityInfo(id, connection);
-                        // get metadata
-                        file.MetaData = GetMetaDataForFileId(id, connection);
-
-                        connection.Close();
-                        return file;
-                    }
-                    else
-                    {
-                        connection.Close();
-                        // TODO: handle non-string file types
-                        return null;
-                    }
+                    connection.Close();
+                    return file;
                 }
                 else
                 {
                     connection.Close();
-                    return null; // file not found
+                    // TODO: handle non-string file types
+                    return null;
                 }
             }
-
+            else
+            {
+                connection.Close();
+                return null; // file not found
+            }
+            
         }
 
+        /// <summary>
+        /// Get a folder by its id.
+        /// </summary>
+        /// <param name="id">The id of the folder to return</param>
+        /// <returns>An IFolder object of the folder with the given id, or null if the id isn't found.</returns>
         public IFolder GetFolderById(int id)
         {
 
@@ -104,64 +114,66 @@ namespace PC.Utils
             bool isHidden;
             bool isDrive;
 
-            using (var connection = new SqliteConnection(_connectionString))
+            using var connection = new SqliteConnection(_connectionString);
+        
+            connection.Open();
+            // get all the info you need to make a folder
+            
+            using var command = connection.CreateCommand();
+
+            // get folder info
+            command.CommandText = """
+                SELECT 
+                    name, 
+                    is_hidden, 
+                    is_drive
+                FROM
+                    fs_folders
+                WHERE
+                    id=@id
+            """;
+            command.Parameters.AddWithValue("@id", id);
+
+            using var reader = command.ExecuteReader();
+
+            if (reader.Read())
             {
-                connection.Open();
-                // get all the info you need to make a folder
-                
-                using var command = connection.CreateCommand();
-
-                // get folder info
-                command.CommandText = """
-                    SELECT 
-                        name, 
-                        is_hidden, 
-                        is_drive
-                    FROM
-                        fs_folders
-                    WHERE
-                        id=@id
-                """;
-                command.Parameters.AddWithValue("@id", id);
-
-                using var reader = command.ExecuteReader();
-
-                if (reader.Read())
-                {
-                    name = reader.GetString(0);
-                    isHidden = reader.GetBoolean(1);
-                    isDrive = reader.GetBoolean(2);
-                }
-                else
-                {
-                    connection.Close();
-                    return null; // folder not found
-                }
-                
-
-
-                Folder folder = new Folder(id, name);
-                folder.IsDrive = isDrive;
-                folder.IsHidden = isHidden;
-
-                // get info on containing files
-                folder.Files = GetFilesInFolderId(id, connection);
-                
-                // get subfolder info
-                //      this being any folder in fs_folders with it's parent id as the folder id
-                folder.Folders = GetFoldersInFolderId(id, connection);
-
-                // get metadata
-                folder.MetaData = GetMetaDataForFolderId(id, connection);
-
-                // get security
-                folder.SecurityInfo = GetFolderSecurityInfo(id, connection);
-                
-                connection.Close();
-                return folder;
+                name = reader.GetString(0);
+                isHidden = reader.GetBoolean(1);
+                isDrive = reader.GetBoolean(2);
             }
+            else
+            {
+                connection.Close();
+                return null; // folder not found
+            }
+
+            Folder folder = new Folder(id, name);
+            folder.IsDrive = isDrive;
+            folder.IsHidden = isHidden;
+
+            // get info on containing files
+            folder.Files = GetFilesInFolderId(id, connection);
+            
+            // get subfolder info
+            //      this being any folder in fs_folders with it's parent id as the folder id
+            folder.Folders = GetFoldersInFolderId(id, connection);
+
+            // get metadata
+            folder.MetaData = GetMetaDataForFolderId(id, connection);
+
+            // get security
+            folder.SecurityInfo = GetFolderSecurityInfo(id, connection);
+            
+            connection.Close();
+            return folder;
+        
         }
 
+        /// <summary>
+        /// Gets the root folders of the file system. Root folders are folders with no parent.
+        /// </summary>
+        /// <returns>A dictionary of the (int)folder id : (string)folder name.</returns>
         public Dictionary<int, string> GetRootFoldersIdName()
         {
 
@@ -195,6 +207,42 @@ namespace PC.Utils
             return result;
         }
 
+        /// <summary>
+        /// Get all the usernames and ids in the system.
+        /// </summary>
+        /// <returns>A dictionary of (int)id : (string)username. </returns>
+        public Dictionary<int, string> GetUsers()
+        {
+            
+            Dictionary<int, string> result = new Dictionary<int, string>();
+
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+            
+            using var command = connection.CreateCommand();
+
+            command.CommandText = """
+                SELECT
+                    id,
+                    username
+                FROM
+                    os_usr
+            """;
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                result[reader.GetInt32(0)] = reader.GetString(1);
+            }
+
+            reader.Close();
+            connection.Close();
+
+            return result;
+        }
+
+        // ======================================
 
         private static ISecurityInfo GetFolderSecurityInfo(int id, SqliteConnection connection)
         {
