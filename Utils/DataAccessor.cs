@@ -242,6 +242,37 @@ namespace PC.Utils
             return result;
         }
 
+        public Dictionary<int, string> GetMetaDataTypes()
+        {
+            Dictionary<int, string> result = new Dictionary<int, string>();
+
+            using var connection = new SqliteConnection(_connectionString);
+            connection.Open();
+            
+            using var command = connection.CreateCommand();
+
+            command.CommandText = """
+                SELECT
+                    id,
+                    name
+                FROM
+                    fs_meta_data_types
+            """;
+
+            using var reader = command.ExecuteReader();
+
+            while (reader.Read())
+            {
+                result[reader.GetInt32(0)] = reader.GetString(1);
+            }
+
+            reader.Close();
+            connection.Close();
+
+            return result;
+        }
+        
+
         // ======================================
 
         private static ISecurityInfo GetFolderSecurityInfo(int id, SqliteConnection connection)
