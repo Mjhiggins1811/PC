@@ -101,7 +101,7 @@ namespace PC.Models
 
         public T GetFolder(string databaseString)
         {
-            DataAccessor dataAccessor = new DataAccessor(databaseString);
+            DataReader dataAccessor = new DataReader(databaseString);
             return (T)dataAccessor.GetFolderById(Id);
         }
     }

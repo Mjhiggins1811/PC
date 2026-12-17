@@ -11,11 +11,11 @@ using PC.Models.Interfaces;
 
 namespace PC.Utils
 {
-    public class DataAccessor
+    public class DataReader
     {
         private readonly string _connectionString;
 
-        public DataAccessor(string connectionString)
+        public DataReader(string connectionString)
         {
             _connectionString = connectionString;
         }
